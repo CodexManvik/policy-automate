@@ -2,6 +2,22 @@
 
 A production-grade health insurance claims auto-adjudication system implementing the ReAssure 3.0 (R3) product rule set. The engine combines a deterministic 7-gate execution pipeline with a locally-deployed LLM for clinical semantic reasoning, exposing a real-time streaming API consumed by a React/TypeScript web dashboard.
 
+
+[![CI](https://github.com/CodexManvik/policy-automate/actions/workflows/ci.yml/badge.svg)](https://github.com/CodexManvik/policy-automate/actions/workflows/ci.yml)
+
+## Quickstart (offline mock mode, no API key, no database)
+
+```bash
+pip install -r requirements.txt
+export LLM_PROVIDER=mock            # PowerShell: $env:LLM_PROVIDER="mock"
+python -m uvicorn src.main:app --port 8000
+# in another shell:
+curl -s -X POST http://127.0.0.1:8000/api/v2/adjudicate -H "Content-Type: application/json" -d @docs/sample_claim.json
+python -m pytest -q                 # run from the repo root; tests also use the mock LLM
+```
+
+`docs/sample_claim.json` is a synthetic claim (INR 50,000 appendicitis admission). On the mock provider the response is `APPROVED` with `total_payable` 50000.0. The mock is a deterministic keyword responder (`src/mock_llm.py`), not a model, so this demonstrates the pipeline and not LLM quality.
+
 ---
 
 ## Architecture Overview
@@ -70,8 +86,8 @@ GATE 7  State Update              Deterministic (Tools 6-8)
 **3. Semantic Execution Agent (`src/semantic_agent.py`)**
 A singleton initialized at startup supporting three runtime-selectable LLM backends:
 
-- `groq`: Groq cloud inference (`qwen/qwen3.8-27b` by default, set with `GROQ_MODEL`). JSON mode, `temperature=0.0`, `seed=42`; the Pydantic JSON Schema is appended to the system prompt and every reply is validated before use.
-- `local`: Connects to a locally-deployed `llama.cpp` server running Gemma-4 E4B QAT. Uses a dual-path strategy — `/completion` with Gemma reasoning chat template (chain-of-thought enabled), falling back to `/v1/chat/completions`. GBNF grammar enforced when `REASONING_ON=false` to guarantee valid JSON output.
+- `groq`: Groq cloud inference. The default model is whatever `GROQ_MODEL` is set to in `.env.example` (currently `qwen/qwen3.8-27b`; the comment above `REASONING_ON` in that file still mentions Gemma 4, which applies to the local path). JSON mode, `temperature=0.0`, `seed=42`; the Pydantic JSON Schema is appended to the system prompt and every reply is validated before use.
+- `local`: Connects to a locally-deployed `llama.cpp` server running Gemma-4 E4B QAT. Uses a dual-path strategy — `/completion` with Gemma reasoning chat template (chain-of-thought enabled), falling back to `/v1/chat/completions`. The GBNF grammar (on `/completion`) and JSON-mode `response_format` (on `/v1/chat/completions`) are applied only on this local llama.cpp path and only when `REASONING_ON=false`. `.env.example` ships `REASONING_ON=true`, so by default the constraints are dropped to let the model emit its thinking track, and JSON validity is enforced afterwards by Pydantic validation, not by constrained decoding. The groq path never uses GBNF.
 - `mock`: Deterministic keyword rules (`src/mock_llm.py`) that read only the claim details in each prompt. No network, so demos keep working offline. The test suite uses the same responder.
 
 Any LLM reply that fails schema validation routes the line item to manual review; it never produces an automated decision.
@@ -83,6 +99,34 @@ Async FastAPI layer with structured JSON logging, `X-Request-ID` tracing, CORS r
 
 **5. React/TypeScript Frontend (`frontend/`)**
 Single-page application served by Vite. Submits `ClaimContext` payloads to the streaming adjudication endpoint and renders each `DecisionTrace` event in real-time via Server-Sent Events as gates complete. Includes multi-file document upload with OCR-backed LLM field extraction.
+
+### LLM call batching (measured on the mock)
+
+Semantic exclusion rules for one bill line item are screened in a single LLM call (`prescreen_exclusions` / `SemanticBatchPayload` in `src/semantic_agent.py`); the per-rule steps then read the cached verdicts, and any rule the batch reply omits falls back to its own call. `src/tests/test_llm_call_counts.py` wraps the mock LLM in a counter and runs the same one-line-item claim both ways:
+
+| Mode | LLM calls for the line item |
+| --- | --- |
+| Per-rule calls (prescreen disabled) | 11 |
+| Batched prescreen | 1 |
+
+This is a call count on the deterministic mock for that test claim. It is not a latency, token or cost measurement, and a real model can return fewer verdicts than requested, in which case the fallback calls add to the count.
+
+### Sample results (docs/screenshots_groq/preset_results.json)
+
+Output of the 10 UI presets from one run recorded in that file. The file stores the actual outputs only; it has no expected-decision field and does not record which model produced them, so this is not an accuracy table.
+
+| Preset | Claim ID | Decision | Claimed | Payable | Needs review |
+|---|---|---|---|---|---|
+| case1 | CLM-APP-001 | PARTIALLY_APPROVED | 54,000 | 2,700 | no |
+| case2 | CLM-LTC-002 | REJECTED | 80,000 | 0 | no |
+| case3 | CLM-CB-003 | ASSISTED_REVIEW | 8,000 | 0 | yes |
+| case4 | CLM-REASSURE-004 | APPROVED | 1,200,000 | 1,200,000 | no |
+| case5 | CLM-APPROVE-005 | APPROVED | 100,000 | 100,000 | no |
+| case6 | CLM-MULTI-006 | PARTIALLY_APPROVED | 172,500 | 154,500 | no |
+| case7 | CLM-DEDUCT-007 | PARTIALLY_APPROVED | 50,000 | 40,000 | no |
+| case8 | CLM-PENALTY-008 | PARTIALLY_APPROVED | 250,000 | 41,670 | no |
+| case9 | CLM-PORTING-009 | APPROVED | 60,000 | 60,000 | no |
+| case10 | CLM-TIERED-010 | PARTIALLY_APPROVED | 120,000 | 96,000 | no |
 
 ---
 
@@ -130,7 +174,7 @@ LLM_URL=http://127.0.0.1:8080
 GROQ_API_KEY=
 GROQ_MODEL=qwen/qwen3.8-27b
 
-# Enable chain-of-thought reasoning in local LLM (Gemma-4)
+# true = let the local model think first and drop GBNF/JSON-mode constraints (local path only)
 REASONING_ON=true
 
 # Four-tier confidence routing thresholds
@@ -165,7 +209,7 @@ LOG_LEVEL=INFO
 docker-compose up -d
 ```
 
-pgAdmin is available at `http://localhost:5050` (credentials from `.env`).
+pgAdmin is available at `http://localhost:5050`. The credentials in `docker-compose.yml` and the `DATABASE_URL` example above (`nivabupa_dev_secret`, pgAdmin `admin`) are demo-only defaults for local development. Override them via `.env` and never expose these ports publicly.
 
 **2. Install Python dependencies:**
 
@@ -280,6 +324,8 @@ Tests run without a live LLM — all external calls are intercepted by the `conf
 | `test_metrics.py`              | Telemetry engine, concordance simulation, JSONL output                   |
 | `test_integration_plumbing.py` | HTTP endpoint integration via TestClient, SSE stream plumbing            |
 | `test_property_invariants.py`  | Property-based invariant checks on financial outputs                     |
+| `test_llm_call_counts.py`      | LLM calls per line item, batched vs per-rule (counting wrapper on mock)  |
+| `test_llm_failure_paths.py`    | Malformed JSON, schema violations, timeouts, outages route to review     |
 
 ---
 
@@ -384,3 +430,9 @@ policy automate/
 | Input Validation       | All request bodies validated by Pydantic v2. Invalid payloads return structured `422` with field detail. |
 | DB Monetary Precision  | All INR columns are `NUMERIC(18,2)`. No floating-point drift on financial calculations.                  |
 | Concurrent SI Writes   | Row-level locks on `benefit_balances` and `lifetime_states` to prevent concurrent SI overdraw.           |
+
+---
+
+## License
+
+MIT, see `LICENSE`. Product and policy documents under `docs/` come from the author's internship project context; check provenance before reusing them.
