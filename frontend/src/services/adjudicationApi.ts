@@ -23,7 +23,7 @@ import type {
 } from '../types/claims';
 import { ApiError } from '../types/claims';
 
-const BASE_URL: string =
+export const BASE_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000';
 
 const DEFAULT_TIMEOUT_MS = 300_000; // 5 minutes: LLM calls can be slow
