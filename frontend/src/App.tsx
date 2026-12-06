@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ShieldPlus, Play, RotateCcw } from 'lucide-react';
+import { ShieldPlus, Play, RotateCcw, ChevronDown, ChevronRight } from 'lucide-react';
 import { useClaimContext } from './hooks/useClaimContext';
 import { useAdjudication } from './hooks/useAdjudication';
 import { useAiSummary } from './hooks/useAiSummary';
@@ -17,6 +17,8 @@ export default function App() {
   const [memberSearchId, setMemberSearchId] = useState(context.member.member_id);
   const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
   const [submittedKey, setSubmittedKey] = useState<string | null>(null);
+  // On narrow screens the inputs collapse once a run starts so the result is what you see.
+  const [inputOpen, setInputOpen] = useState(true);
 
   // Keep the ledger lookup box in step with the loaded member.
   useEffect(() => {
@@ -33,13 +35,17 @@ export default function App() {
     setSubmittedAt(new Date());
     setSubmittedKey(contextKey);
     void submitStream(context);
+    setInputOpen(false);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setTimeout(() => document.getElementById('workspace')?.scrollIntoView({ block: 'start' }), 50);
+    }
   };
   const clearRun = () => { reset(); setSubmittedKey(null); setSubmittedAt(null); };
   const choosePreset = (name: string) => { clearRun(); handlePresetChange(name); };
   const sync = () => { clearRun(); void syncFromDb(memberSearchId.trim()); };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
       <a href="#workspace" className="skip-link">Skip to results</a>
       <header className="h-14 shrink-0 border-b border-line bg-panel px-4 sm:px-6 flex items-center gap-3 sticky top-0 z-20">
         <ShieldPlus aria-hidden size={22} className="text-brand" strokeWidth={2} />
@@ -49,12 +55,18 @@ export default function App() {
         </div>
       </header>
 
-      <div className="flex-1 grid lg:grid-cols-[400px_minmax(0,1fr)] lg:h-[calc(100vh-56px)]">
+      <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[400px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <aside aria-label="Claim input" className="lg:overflow-y-auto scroll-y border-b lg:border-b-0 lg:border-r border-line bg-canvas">
           <div className="p-4 flex flex-col gap-3">
-            <ClaimInputPanel claim={claim} memberSearchId={memberSearchId} onMemberSearchId={setMemberSearchId}
-              onPreset={choosePreset} onSync={sync} disabled={loading} />
-            <DocumentUpload updateLineItem={updateLineItem} />
+            <button type="button" aria-expanded={inputOpen} aria-controls="claim-inputs" onClick={() => setInputOpen(!inputOpen)}
+              className="lg:hidden flex items-center justify-between h-11 px-3 rounded-md border border-line-strong bg-panel font-semibold text-sm">
+              Claim inputs {inputOpen ? <ChevronDown aria-hidden size={16} /> : <ChevronRight aria-hidden size={16} />}
+            </button>
+            <div id="claim-inputs" className={`${inputOpen ? 'flex' : 'hidden'} lg:flex flex-col gap-3`}>
+              <ClaimInputPanel claim={claim} memberSearchId={memberSearchId} onMemberSearchId={setMemberSearchId}
+                onPreset={choosePreset} onSync={sync} disabled={loading} />
+              <DocumentUpload updateLineItem={updateLineItem} />
+            </div>
             <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-canvas/95 border-t border-line flex gap-2">
               <button type="button" onClick={run} disabled={loading}
                 className="flex-1 h-11 inline-flex items-center justify-center gap-2 rounded-md bg-brand text-white font-semibold hover:bg-brand-deep disabled:opacity-60">

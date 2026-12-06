@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
-import type { ClaimContext, ClaimDecision } from '../types/claims';
+import type { ClaimContext, ClaimDecision, DecisionTrace } from '../types/claims';
 import { BASE_URL } from '../services/adjudicationApi';
 import { EVALUATION_LABEL, GATES, outcomeOf } from '../lib/gates';
 import { formatPercent } from '../lib/format';
@@ -13,12 +13,11 @@ function time(ts: string | undefined): string {
   return Number.isNaN(d.getTime()) ? ts : d.toISOString().slice(11, 19) + 'Z';
 }
 
-interface Props { decision: ClaimDecision; context: ClaimContext; submittedAt: Date | null }
+interface Props { decision: ClaimDecision; trace: DecisionTrace[]; context: ClaimContext; submittedAt: Date | null }
 
-export function AuditTrail({ decision, context, submittedAt }: Props) {
+export function AuditTrail({ decision, trace, context, submittedAt }: Props) {
   const [gate, setGate] = useState('all');
   const [onlyIssues, setOnlyIssues] = useState(false);
-  const trace = useMemo(() => decision.decision_trace ?? [], [decision.decision_trace]);
   const toolCalls = decision.line_items.flatMap((l) => (l.tool_calls ?? []).map((t) => ({ ...t, item: l.line_item_id })));
   const rows = useMemo(() => trace.filter((t) =>
     (gate === 'all' || t.gate === gate) && (!onlyIssues || (outcomeOf(t.evaluation) !== 'pass' && t.evaluation !== 'NOT_APPLICABLE'))), [trace, gate, onlyIssues]);
@@ -52,8 +51,8 @@ export function AuditTrail({ decision, context, submittedAt }: Props) {
         <dl className="m-0 mt-3 grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-3 text-sm">
           <Item k="Claim ID" v={decision.claim_id} mono />
           <Item k="Rule set version" v={context.product_json_version} mono />
-          <Item k="Submitted (this browser)" v={submittedAt ? submittedAt.toLocaleString('en-IN') : '—'} />
-          <Item k="Engine trace window" v={first && last ? `${time(first)} to ${time(last)}` : '—'} />
+          <Item k="Submitted (this browser)" v={submittedAt ? submittedAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'medium' }) : '—'} />
+          <Item k="Engine run time (UTC)" v={first && last ? (time(first) === time(last) ? time(first) : `${time(first)} to ${time(last)}`) : '—'} />
           <Item k="Rules evaluated" v={String(trace.length)} />
           <Item k="Tool calls" v={String(toolCalls.length)} />
           <Item k="Engine confidence" v={formatPercent(decision.confidence_score)} />

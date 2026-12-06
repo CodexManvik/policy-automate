@@ -98,3 +98,22 @@ export function buildGateResults(traces: DecisionTrace[], phase: RunPhase): Gate
     return { def, state, traces: gateTraces };
   });
 }
+
+/**
+ * The engine's final `decision.decision_trace` can omit early steps that were
+ * streamed (member validation is missing in practice), and the stream can omit
+ * a few the decision keeps. Show the union, de-duplicated, in run order.
+ */
+export function mergeTraces(live: DecisionTrace[], final: DecisionTrace[] | undefined): DecisionTrace[] {
+  const key = (t: DecisionTrace) => `${t.gate}|${t.rule_id}|${t.step}|${t.reason}`;
+  const seen = new Set<string>();
+  const out: DecisionTrace[] = [];
+  for (const t of [...live, ...(final ?? [])]) {
+    if (!t?.rule_id) continue;
+    const k = key(t);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+  }
+  return out.sort((a, b) => (a.timestamp && b.timestamp ? (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0) : 0));
+}

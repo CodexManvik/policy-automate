@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { RefreshCw, CircleAlert, ClipboardList, WifiOff } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, CircleAlert, WifiOff } from 'lucide-react';
 import type { ClaimContext, ClaimDecision, DecisionTrace } from '../types/claims';
 import { BASE_URL } from '../services/adjudicationApi';
-import { buildGateResults, GATES, type RunPhase } from '../lib/gates';
+import { buildGateResults, mergeTraces, type RunPhase } from '../lib/gates';
 import type { AiSummaryState } from '../hooks/useAiSummary';
 import { ClaimSummary } from './ClaimSummary';
 import { GateList, GateStrip } from './GatePipeline';
@@ -12,7 +12,7 @@ import { Financials } from './Financials';
 import { AuditTrail } from './AuditTrail';
 import { AiSummary } from './AiSummary';
 
-type Tab = 'gates' | 'items' | 'money' | 'audit';
+type Tab = 'gates' | 'items' | 'money' | 'explain' | 'audit';
 
 interface Props {
   context: ClaimContext;
@@ -37,7 +37,7 @@ function describeError(message: string): { title: string; body: string } {
 
 export function Workspace({ context, phase, liveTraces, decision, error, submittedAt, stale, ai, onRetry }: Props) {
   const [tab, setTab] = useState<Tab>('gates');
-  const traces = decision?.decision_trace?.length ? decision.decision_trace : liveTraces;
+  const traces = useMemo(() => mergeTraces(liveTraces, decision?.decision_trace), [liveTraces, decision]);
   const gates = buildGateResults(traces, phase);
   const active = gates.find((g) => g.state === 'running');
 
@@ -50,7 +50,8 @@ export function Workspace({ context, phase, liveTraces, decision, error, submitt
     { id: 'gates', label: 'Gates' },
     { id: 'items', label: 'Line items', count: decision?.line_items.length },
     { id: 'money', label: 'Financials' },
-    { id: 'audit', label: 'Audit trail', count: decision?.decision_trace?.length },
+    { id: 'explain', label: 'Explanation' },
+    { id: 'audit', label: 'Audit trail', count: traces.length },
   ];
   const showTabs = phase === 'done' && !!decision;
 
@@ -103,12 +104,7 @@ export function Workspace({ context, phase, liveTraces, decision, error, submitt
           </>
         )}
         <div className="mt-4"><GateStrip gates={gates} /></div>
-        {phase === 'idle' && (
-          <p className="m-0 mt-3 text-xs text-ink-3 flex items-center gap-1.5"><ClipboardList aria-hidden size={13} />Gates: {GATES.map((g) => g.name).join(', ')}.</p>
-        )}
       </section>
-
-      {phase === 'done' && decision && <AiSummary state={ai} />}
 
       {showTabs ? (
         <div>
@@ -125,7 +121,8 @@ export function Workspace({ context, phase, liveTraces, decision, error, submitt
             {tab === 'gates' && <GateList gates={gates} autoOpenProblems />}
             {tab === 'items' && decision && <LineItems decision={decision} />}
             {tab === 'money' && decision && <Financials decision={decision} />}
-            {tab === 'audit' && decision && <AuditTrail decision={decision} context={context} submittedAt={submittedAt} />}
+            {tab === 'explain' && <AiSummary state={ai} />}
+            {tab === 'audit' && decision && <AuditTrail decision={decision} trace={traces} context={context} submittedAt={submittedAt} />}
           </div>
         </div>
       ) : (

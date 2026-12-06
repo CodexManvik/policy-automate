@@ -18,8 +18,20 @@ export function formatPercent(fraction: number | null | undefined): string {
   return `${Math.round(fraction * 100)}%`;
 }
 
-/** "room_pro_rata" -> "Room pro rata" */
+const KEY_LABELS: Record<string, string> = {
+  room_pro_rata: 'Room rent pro-rata',
+  co_payment: 'Co-payment',
+  deductible: 'Deductible',
+  non_payable_items: 'Non-payable items',
+  sublimits: 'Sub-limits',
+  penalties: 'Penalties',
+  si_cap: 'Sum insured cap',
+  lock_the_clock_premium_delta: 'Lock the Clock premium difference',
+};
+
+/** "room_pro_rata" -> "Room rent pro-rata"; unknown keys are sentence-cased. */
 export function humanizeKey(key: string): string {
+  if (KEY_LABELS[key]) return KEY_LABELS[key];
   const s = key.replace(/_/g, ' ').trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

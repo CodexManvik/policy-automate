@@ -65,7 +65,7 @@ function GateRow({ gate, defaultOpen }: { gate: GateResult; defaultOpen: boolean
           <span className={`num font-display text-sm font-semibold ${v.text}`}>{def.number}</span>
           <span className="font-display font-medium text-[15px]">{def.name}</span>
           <span className="hidden sm:block text-xs text-ink-3 truncate">
-            {hasDetail ? `${traces.length} rules: ${passed} passed${na ? `, ${na} not applicable` : ''}${notable.length ? `, ${notable.length} need attention` : ''}` : def.checks}
+            {hasDetail ? `${traces.length} ${traces.length === 1 ? 'rule' : 'rules'}: ${passed} passed${na ? `, ${na} not applicable` : ''}${notable.length ? `, ${notable.length} need attention` : ''}` : def.checks}
           </span>
           <StatusChip tone={v.tone} icon={v.Icon}>{v.label}</StatusChip>
           {hasDetail ? (open ? <ChevronDown aria-hidden size={16} className="text-ink-3" /> : <ChevronRight aria-hidden size={16} className="text-ink-3" />) : <span />}

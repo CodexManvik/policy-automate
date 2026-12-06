@@ -28,13 +28,14 @@ export function Verdict({ decision, stale }: { decision: ClaimDecision; stale: b
       <dl className="m-0 mt-4 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">
         <Fig k="Claimed" v={formatInr(decision.total_claimed)} />
         <Fig k="Admissible" v={formatInr(decision.total_admissible)} />
-        <Fig k="Deductions" v={formatInr(decision.total_deductions)} />
+        <Fig k={review ? 'Not payable yet' : 'Deductions'} v={formatInr(decision.total_deductions)} />
         <Fig k={review ? 'Provisional payable' : 'Payable'} v={formatInr(decision.total_payable)} strong />
       </dl>
       <p className="m-0 mt-3 text-sm text-ink-2">
         <span className="font-semibold text-ink">{routing(decision)}.</span>{' '}
         Engine confidence <span className="num">{formatPercent(decision.confidence_score)}</span>.
       </p>
+      {!review && <Reasons decision={decision} />}
       {review && <ReviewQueue decision={decision} />}
     </div>
   );
@@ -75,5 +76,18 @@ function ReviewQueue({ decision }: { decision: ClaimDecision }) {
         <ul className="m-0 mt-3 pl-5 text-sm text-ink-2">{decision.review_reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       )}
     </section>
+  );
+}
+
+/** Strip the "[LI-001] " style prefix and drop repeats so each reason shows once. */
+function Reasons({ decision }: { decision: ClaimDecision }) {
+  const seen = new Set<string>();
+  const reasons = (decision.review_reasons ?? []).map((r) => r.replace(/^\[[^\]]*\]\s*/, '')).filter((r) => r && !seen.has(r) && !!seen.add(r));
+  if (reasons.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <h3 className="m-0 text-sm font-semibold">{decision.claim_decision === 'REJECTED' ? 'Why it was rejected' : 'What reduced or excluded the claim'}</h3>
+      <ul className="m-0 mt-1 pl-5 text-sm text-ink-2 max-w-[68ch]">{reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+    </div>
   );
 }

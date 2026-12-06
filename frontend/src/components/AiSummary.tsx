@@ -37,8 +37,8 @@ export function AiSummary({ state }: { state: AiSummaryState }) {
           const line = raw.trim();
           if (!line) return null;
           if (/^#{2,3}\s/.test(line)) return <h4 key={i} className="font-display text-sm font-semibold text-ink mt-3 mb-1">{line.replace(/^#+\s*/, '')}</h4>;
-          if (/^[-*]\s/.test(line)) return <p key={i} className="m-0 pl-4 relative before:content-['\2022'] before:absolute before:left-1">{inline(line.slice(2))}</p>;
-          if (/^\d+\.\s/.test(line)) return <p key={i} className="m-0 pl-5 -indent-0">{inline(line)}</p>;
+          if (/^[-*]\s/.test(line)) return <p key={i} className="m-0 pl-4 relative"><span aria-hidden className="absolute left-1">{'•'}</span>{inline(line.slice(2))}</p>;
+          if (/^\d+\.\s/.test(line)) return <p key={i} className="m-0 pl-5">{inline(line)}</p>;
           return <p key={i} className="m-0 mb-1.5">{inline(line)}</p>;
         })}
       </div>
