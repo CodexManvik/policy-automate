@@ -206,7 +206,10 @@ export interface DecisionTrace {
   evaluation: string;
   reason: string;
   confidence: number;
-  source_section?: string;
+  source_section?: string | null;
+  source_page?: number | null;
+  /** Timestamp written by the engine when the rule ran. */
+  timestamp?: string;
 }
 
 export interface ToolCallTrace {
